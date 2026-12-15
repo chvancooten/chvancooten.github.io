@@ -1,23 +1,80 @@
-export const paper = `#version 300 es
-precision highp float;
-uniform vec2 size;
-uniform vec2 sun;
-out vec4 color;
-float noise(vec2 p) {
+// The air and paper share the same wetting front. Pigment arrives in
+// three dimensions, pools along the rim, then soaks into the fibres.
+const capillary = `
+uniform vec2 view;
+uniform vec4 clock;
+uniform vec4 touch;
+uniform vec2 source;
+uniform vec3 trail[8];
+float fibre(vec2 p) {
   vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
   q+=dot(q,q.yzx+33.33);
   return fract((q.x+q.y)*q.z);
 }
+float field(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(fibre(i),fibre(i+vec2(1,0)),f.x),
+             mix(fibre(i+vec2(0,1)),fibre(i+1.),f.x),f.y);
+}
+float arrival(vec2 p,float dark){
+  float radius=distance(p,source);
+  float tooth=field(p*2.35)+.5*field(p*7.7)+.21*field(p*21.);
+  return clamp(.21*radius+.39*(tooth-.85)+.136*(.5-dark),0.,1.);
+}
+float lift(vec2 p){
+  if(touch.z<.002) return 0.;
+  float raised=0.;
+  for(int i=0;i<8;i++){
+    vec2 d=p-trail[i].xy;
+    raised=max(raised,trail[i].z*max(0.,1.-dot(d,d)*1.46));
+  }
+  return raised*raised;
+}
+`
+
+export const paper = `#version 300 es
+precision highp float;
+uniform vec2 size;
+uniform vec2 sun;
+uniform sampler2D washMap;
+out vec4 color;
+${capillary}
 void main(){
   vec2 p=gl_FragCoord.xy;
   vec2 uv=p/size;
-  float grain=noise(p)-.5;
+  float grain=fibre(p)-.5;
   float wash=.014*sin(uv.y*8.+uv.x*4.)-.064*length(uv-.5);
   float r=length((uv-sun)*size)/min(size.x,size.y);
   vec3 paper=vec3(.983,.973,.947)+wash;
   float disc=1.-smoothstep(.037,.039,r+.0008*grain);
   vec3 vermilion=mix(vec3(.87,.194,.081),vec3(.99,.33,.13),.44+grain*.36+(uv.y-sun.y)*6.);
-  color=vec4(mix(paper,vermilion,disc)+.045*grain+.013*(noise(floor(p*.45))-.5),1.);
+  vec3 page=mix(paper,vermilion,disc);
+  vec2 world=(uv*2.-1.)/view;
+  vec2 st=world*vec2(1.,-1.)/5.45+.5;
+  float cycle=clock.y;
+  if(max(abs(st.x-.5),abs(st.y-.5))<.5 && cycle>2. && cycle<12.6){
+    vec3 paint=textureLod(washMap,st,0.).rgb;
+    float dark=1.-dot(paint,vec3(.33333));
+    float path=arrival(world,dark)+.12*(field(world*83.)-.5)+grain*.045;
+    float front=(cycle<7.)?(cycle-2.37)*.53:(11.35-cycle)*.56;
+    float wet=front-path;
+    float brush=lift(world);
+    float edge=field(world*15.)*.42+field(world*49.)*.24;
+    float loosen=smoothstep(.03,.61,brush*(.6+edge));
+    float emerge=smoothstep(-.17,.23,wet);
+    float rim=exp(-abs(wet)*19.);
+    float spread=1.-smoothstep(.0,.54,wet);
+    vec3 pool=textureLod(washMap,st,3.8).rgb;
+    vec3 pigment=mix(paint,pool,.68*spread);
+    pigment=clamp(pigment+.012,0.,1.);
+    // A brush leaves a wet, darker meniscus before the colour returns.
+    float amount=emerge*(1.-loosen);
+    pigment*=1.-.24*sin(loosen*3.14159);
+    page*=mix(vec3(1.),pigment,amount);
+    page*=1.-rim*(1.-pool)*.34;
+  }
+  color=vec4(page+.045*grain+.013*(fibre(floor(p*.45))-.5),1.);
 }`
 
 export const flight = `#version 300 es
@@ -27,11 +84,7 @@ layout(location=1) in vec4 pigment;
 layout(location=2) in vec3 position;
 layout(location=3) in vec3 velocity;
 
-uniform vec2 view;
-uniform vec4 clock; // global seconds, cycle seconds, integration step, scale
-uniform vec4 touch; // world x,y, strength, camera turn
-uniform float seed;
-uniform float span;
+${capillary}
 uniform float count;
 out vec3 nextPosition;
 out vec3 nextVelocity;
@@ -63,36 +116,25 @@ vec3 wind(vec3 n,float time) {
   return p;
 }
 
-vec3 bird(float time){
-  vec3 p=anatomy.xyz;
-  float side=anatomy.w;
-  float reach=abs(p.y)/span;
-  float phase=time*1.28+seed;
-  if(side!=0.){
-    float bend=sin(phase-1.11*reach);
-    p.yz=turn(side*bend*.31)*p.yz;
-    p.x-=reach*reach*.158*bend;
-  }
-  p.yz=turn(.08*sin(time*.47+seed))*p.yz;
-  p.xz=turn(.17+.16*sin(time*.38)+touch.w)*p.xz;
-  p.xy=turn(.33+.105*cos(time*.44+seed))*p.xy;
-  p.xy+=vec2(.34+.083*sin(time*.54),.065*sin(time*.71));
-  return p;
-}
-
 void main(){
   float time=clock.x, cycle=clock.y, dt=clock.z;
   float id=float(gl_VertexID);
   vec3 n=hash(id+1.), m=hash(id+736.31);
-  vec3 b=bird(time);
+  vec3 b=anatomy.xyz;
   vec3 flow=wind(n,time);
-  float delay=clamp(.52-.136*anatomy.x+.09*anatomy.z+.065*(m.x-.5),0.,1.);
-  float gather=smoothstep(.1+delay*1.42,2.88+delay*1.6,cycle);
-  float release=smoothstep(8.7+delay*2.27,11.86+delay*2.23,cycle);
-  float free=1.-gather*(1.-release);
-  // A small number of specks never quite settle onto the plumage.
-  float drift=pow(m.y,58.);
-  free=max(free,drift*.86);
+  float delay=arrival(b.xy,anatomy.w);
+  float gather=smoothstep(.02+delay*1.52,2.52+delay*1.84,cycle);
+  float release=smoothstep(9.34+(1.-delay)*1.79,11.86+(1.-delay)*2.23,cycle);
+  float air=1.-gather*(1.-release);
+  float drift=pow(m.y,38.);
+  float brush=lift(b.xy);
+  // A few motes lift off each wing even while the ink is still.
+  float gust=pow(max(0.,sin(time*1.72-dot(b.xy,vec2(.66,.96)))),3.);
+  float spray=pow(n.z,12.)*gust*smoothstep(.3,1.,delay);
+  float free=max(air,drift*.86);
+  b.z*=free;
+  b.xz=turn(touch.w*free)*b.xz;
+  flow.xz=turn(touch.w)*flow.xz;
   vec3 aim=mix(b,flow,free);
   float phase=2.*time+n.z*6.28;
   float curl=free*(1.-free);
@@ -100,6 +142,9 @@ void main(){
   aim.xy+=curl*vec2(sin(aim.y*1.6+time),cos(aim.x*2.1+time))*.94;
   aim+=vec3(cos(phase),sin(phase),sin(phase*1.6))*(.003+.043*drift+.018*free);
   aim.x-=drift*.79;
+  float up=(1.-air)*(spray+brush*(.38+.62*m.y));
+  float theta=4.*up+time*1.7+6.283*n.y;
+  aim+=up*vec3(.39*cos(theta)-.14,.42*sin(theta)+.19,1.+n.x*1.85);
 
   // Analytic critically damped spring, preserving the momentum of each
   // grain as the attractor passes from the air to the wing and back.
@@ -111,19 +156,21 @@ void main(){
   nextVelocity=(velocity-impulse*stiffness*dt)*decay;
   if(dt==0.) {nextPosition=aim; nextVelocity=vec3(0.);}
   vec2 offset=nextPosition.xy-touch.xy;
-  float force=exp(-dot(offset,offset)*2.1)*touch.z;
-  nextVelocity.xy+=force*dt*vec2(offset.x-offset.y,offset.y+offset.x)*490.;
+  float force=touch.z*exp(-dot(offset,offset)*3.9);
+  nextVelocity.xy+=force*dt*vec2(offset.x-offset.y,offset.y+offset.x)*520.;
 
-  float depth=1.+(.04+.12*free)*nextPosition.z;
+  float depth=max(.45,1.+.13*nextPosition.z);
   gl_Position=vec4(nextPosition.xy*view*depth,nextPosition.z*.08,1.);
   float blot=pow(m.z,17.);
-  float diameter=(.85+.69*n.z+blot*2.6)*clock.w*depth*(1.+free*.19*nextPosition.z);
+  float focus=1.+.32*max(0.,nextPosition.z-.75);
+  float diameter=(.85+.69*n.z+blot*2.6)*clock.w*depth*focus;
   gl_PointSize=clamp(diameter,1.,10.);
   vec3 dye=mix(pigment.rgb,vec3(.077,.092,.128),smoothstep(.07,.87,free));
-  float density=mix(.9,.26,free)*(.51+.49*m.x);
-  float bristle=abs(pigment.a);
-  density*=mix(.58*(1.-smoothstep(.38,1.08,bristle))+.041,1.,free);
-  density*=1.-.84*drift;
+  float airborne=smoothstep(.0,.135,free);
+  float sheen=min(1.,brush*2.+spray*1.4);
+  float density=mix(.46,.22,free)*(.48+.52*m.x);
+  density*=max(.052+.948*airborne,sheen);
+  density*=(1.-.73*drift)/focus;
   ink=vec4(dye,density*min(1.,diameter*diameter));
 }`
 
