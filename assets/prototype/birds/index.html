@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Throwaway prototype: should Dutch birds be experienced as a landscape, a study or a flock?
+     hugo server → /prototype/birds/?variant=A, B or C -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Lowlands · Birds of the Netherlands</title>
+<link rel="alternate" type="application/rss+xml" href="../../index.xml">
+<link rel="stylesheet" href="birds.css">
+</head>
+<body>
+<canvas id="land" aria-hidden="true"></canvas>
+<canvas id="flight" aria-label="Interactive 3D bird. Drag to rotate."></canvas>
+<main></main>
+<nav id="variants" aria-label="Prototype switcher">
+  <button aria-label="Previous variant">‹</button><output></output><button aria-label="Next variant">›</button>
+</nav>
+<script type="module" src="birds.js"></script>
+</body>
+</html>
