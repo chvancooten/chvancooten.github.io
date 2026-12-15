@@ -1,4 +1,7 @@
 {{ define "main" }}
+{{- if not hugo.IsProduction }}
+  {{- range resources.Match "prototype/birds/*" }}{{ .Publish }}{{ end }}
+{{- end }}
 {{- $posts := where site.RegularPages "Section" "posts" }}
 {{- $postsPage := site.GetPage "/posts" }}
 {{- $company := site.Params.company }}
