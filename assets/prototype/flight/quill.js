@@ -25,14 +25,14 @@ const tau=2*Math.PI
 const clamp=x=>Math.max(0,Math.min(1,x))
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
 
-// Sample by arc length. The quill slows at loops and lifts between strokes.
+// Sample by arc length. Slow at loops and pause between strokes.
 export function inscription(name){
   const paths=[]
   const probe=document.createElementNS('http://www.w3.org/2000/svg','path')
   const jitter=()=>Math.random()-.5
   const lines=[
-    {text:'Heard today:',start:0,baseline:0,size:.86,slope:-.064+.052*jitter()},
-    {text:name,start:44+jitter()*20,baseline:39+jitter()*4,size:1.16,slope:-.026+.054*jitter()}
+    {text:'Heard today:',start:0,baseline:0,size:.86,slope:-.048+.036*jitter()},
+    {text:name,start:44+jitter()*20,baseline:39+jitter()*4,size:1.16,slope:-.022+.033*jitter()}
   ]
   let elapsed=0, prev, width=0
   for(const [row,line] of lines.entries()){
@@ -43,7 +43,7 @@ export function inscription(name){
       const [advance,d]=letters[ch]
       const lean=.26+.12*jitter()
       const height=1+.095*jitter()
-      const wander=.88*jitter()
+      const wander=.65*jitter()
       const pressure=.96+.23*jitter()
       for(const [part,segment] of d.split(' M').entries()){
         probe.setAttribute('d',segment.startsWith('M')?segment:'M'+segment)
@@ -52,7 +52,7 @@ export function inscription(name){
           const p=probe.getPointAtLength(j*length/steps)
           const u=left+p.x-lean*p.y
           const x=line.start+line.size*u
-          const wave=1.77*Math.sin(phase+u*.056)+.82*Math.sin(.141*u+phase)
+          const wave=1.04*Math.sin(phase+u*.056)+.39*Math.sin(.141*u+phase)
           const y=line.baseline+line.size*(p.y*height+wave+wander+u*line.slope)
           const dy=prev?y-prev.y:0
           const lift=j===0 && (!prev || Math.hypot(x-prev.x,dy)>2.7)
@@ -69,39 +69,6 @@ export function inscription(name){
   }
   for(const p of paths) p.at=8.65+8.65*p.at/elapsed
   return {paths,width}
-}
-
-function feather(ctx,time){
-  ctx.save()
-  ctx.rotate(.67+Math.sin(time*3)*.035)
-  // Warm split nib, bare shaft and two irregular vanes.
-  ctx.fillStyle='#594534'
-  ctx.beginPath()
-  ctx.moveTo(0,0)
-  ctx.lineTo(-1.25,-8)
-  ctx.lineTo(1,-8)
-  ctx.fill()
-  ctx.lineWidth=.9
-  ctx.strokeStyle='#89765c'
-  ctx.beginPath()
-  ctx.moveTo(0,-5)
-  ctx.quadraticCurveTo(-3,-53,8,-99)
-  ctx.stroke()
-  for(const side of [-1,1]){
-    for(let i=0;i<196;i++){
-      const u=i/196, y=-22-u*76, x=8*u*u-1
-      const split=i===56||i===124||i===159
-      const span=(side<0?8:11)*Math.sin(Math.PI*u)**.77*(.86+.13*Math.sin(i*53))
-      if(split) continue
-      ctx.strokeStyle=side<0?'#344152ad':'#20212abe'
-      ctx.lineWidth=.38+.25*Math.sin(i*7)**2
-      ctx.beginPath()
-      ctx.moveTo(x,y)
-      ctx.quadraticCurveTo(x+side*span*.84,y-span*.6,x+side*span+u*3,y-1.42*span)
-      ctx.stroke()
-    }
-  }
-  ctx.restore()
 }
 
 export function pen(){
@@ -130,16 +97,9 @@ export function pen(){
     ctx.lineCap='round'
     ctx.strokeStyle='#191d25'
     ctx.fillStyle='#222630'
-    let tip=paths[0],lift=0
     for(let i=1;i<paths.length;i++){
       const p=paths[i], prev=paths[i-1]
-      if(p.at>cycle){
-        const f=ease((cycle-prev.at)/(p.at-prev.at))
-        lift=p.lift?Math.sin(f*Math.PI):0
-        tip={x:prev.x+(p.x-prev.x)*f,y:prev.y+(p.y-prev.y)*f}
-        break
-      }
-      tip=p
+      if(p.at>cycle) break
       if(p.lift) continue
       const amount=1-ease((cycle-23.55-.61*i/paths.length-.12*p.bleed)/.71)
       const wet=ease((cycle-p.at)/.46)
@@ -161,12 +121,6 @@ export function pen(){
       ctx.moveTo(prev.x,prev.y)
       ctx.lineTo(p.x,p.y)
       ctx.stroke()
-    }
-    const fade=ease((cycle-8.15)/.48)*ease((17.92-cycle)/.62)
-    if(fade){
-      ctx.globalAlpha=fade
-      ctx.translate(tip.x+(1-fade)*9,tip.y-8*lift-11*(1-fade))
-      feather(ctx,cycle)
     }
     ctx.restore()
   }
