@@ -1,5 +1,6 @@
 {{- /* Social card for a page: returns a dict with url, width, height, alt.
-       Width and height are read from the file in static/, so a new image cannot go stale here. */ -}}
+       Width and height are read from the file in static/, so a new image cannot go stale here. Its address ends in a
+       hash of the file (?v=...): X and other sites cache a share image by address, so a new image needs a new one. */ -}}
 {{- $path := index site.Params.images 0 -}}
 {{- $img := dict "url" ($path | absURL) "alt" site.Params.imageAlt -}}
 {{- $file := path.Join "static" $path -}}
@@ -7,5 +8,6 @@
   {{- with images.Config $file -}}
     {{- $img = merge $img (dict "width" .Width "height" .Height) -}}
   {{- end -}}
+  {{- $img = merge $img (dict "url" (printf "%s?v=%s" ($path | absURL) (readFile $file | sha256 | truncate 8 ""))) -}}
 {{- end -}}
 {{- return $img -}}
