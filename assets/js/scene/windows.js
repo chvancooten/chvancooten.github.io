@@ -1,69 +1,42 @@
-// C3 "Windows": where the home page shows the scene. The canvas lies behind the page and scrolls with it (index.js),
-// and each frame is a view of the same world, masked in the shader (soft edges, in device pixels), so there is no
-// overlay element anywhere. Frames and veils are attached to the page; everything here is in canvas coordinates
-// (page y - env.top), so they stay locked to the page however fast it scrolls:
-// - the landing, with its own camera (the intro, then rest with pointer parallax and a slow drift), and composition
-//   veils that keep its copy legible: a column under the copy on wide screens, bands above and below on narrow ones.
-//   Its scene scrolls away with it, a little slower than the page (LANDING_LAG), for a hint of depth;
-// - the full-bleed windows between the chapters (.window), each with its own camera and subject: W1 the two
-//   currents side by side, W2 the red current, W3 the blue one, W4 the two strands twined, purple where they cross,
-//   zipping into one purple rope as the band rises (the join follows the band's place on the screen, see v1.js).
-//   As a band crosses the screen the cameras of W1 to W3 only crane (move vertically, across the flow). A camera
-//   moving along the flow would make the particles seem to run backwards, as if the scroll rewound time; the
-//   simulation time itself only ever moves forward. W4's camera holds still: craning over a twisted braid changes the
-//   angle on it, which makes its twist seem to turn back as the page scrolls. (Its join does move with the scroll:
-//   it changes the shape, not the time, and the flow keeps running into it.)
-// createWindows() returns the views for the scene (index.js, opts.views) and what they depend on: visible() (is any
-// frame on screen, or near it), vignette(theme) and layout() (for measurements); update() re-measures, destroy() stops.
-import { clamp, mix, smooth } from "./math.js";
-import { STRANDS, zipAt, zipJoin } from "./v1.js";
+// Where the home page shows the scene, and what each frame prints (press.js): the landing, with the portrait, and the
+// four full-bleed windows between the chapters, each a line pattern of its own. The canvas lies behind the page and
+// scrolls with it (index.js); everything here is in canvas CSS px, y down (page y - env.top), so the frames stay
+// locked to the page however fast it scrolls.
+//
+// - The landing: the two plates slide in from either side and come into register (the intro); after that they breathe a
+//   little, and every eight seconds they slip apart and snap back, the first time about a second after the intro. The pointer pulls them apart too: red
+//   follows it, blue goes the other way. The portrait stands beside the copy on wide screens and between the name and
+//   the lede on narrow ones, and the print thins out around every line of copy.
+// - The windows: W1 two crossing line fields, W2 upright ones, W3 level ones, W4 rings. They start out of register as
+//   a band enters at the bottom of the screen and close up as it rises, each band down the page a little nearer.
+import { clamp, mix, smooth, easeOutExpo, easeInOutCubic } from "./math.js";
 
 // The landing's scene trails the page by this share of the scroll: it rises at 85 % of the page's speed. Whatever the
 // scene does relative to the page is drawn a frame or two behind the browser's scroll, so this stays small.
 const LANDING_LAG = 0.15;
-
-// A pose as the band enters (a) and as it leaves (b), framed by horizontal field of view (hfov), so a window keeps
-// its composition from a phone to a wide screen. portrait: the same for narrow screens, where a band is close to
-// 4:3 (otherwise their hfov is 0.74 times the wide one).
-const WINDOWS = [
-  { a: { pos: [12, 6.6, 18], tgt: [0, 0.4, 14], hfov: 60, focus: 12.5, ap: 0.6, blur: 8, roll: 0 }, b: { pos: [12, 5.2, 18], tgt: [0, -0.3, 14] } },
-  { a: { pos: [9, 2.1, 8], tgt: [5.2, 1.1, 19], hfov: 58, focus: 10, ap: 0.6, blur: 8, roll: 0.06 }, b: { pos: [9, 1.0, 8], tgt: [5.2, 0.6, 19], roll: 0.04 } },
-  { a: { pos: [-4.4, -1.9, 7.5], tgt: [-6.6, 0.4, 18.5], hfov: 50, focus: 11, ap: 0.6, blur: 8, roll: -0.08 }, b: { pos: [-4.4, -3.0, 7.5], tgt: [-6.6, -0.1, 18.5], roll: -0.06 } },
-  {
-    form: 1,
-    a: { pos: [0, 1.6, 15], tgt: [0, 0, 0], hfov: 58, focus: 15, ap: 0.8, blur: 10, roll: 0.02 }, b: {},
-    portrait: { a: { pos: [0, 1.4, 15.5], tgt: [0, 0, 0], hfov: 46, focus: 15.5, ap: 0.8, blur: 10, roll: 0.02 }, b: {} },
-    glows: crossings,
-    trail: { time: 1.1, width: 0.7, alpha: { dark: 0.55, light: 0.5 } },
-  },
+const FIRST = 4.2, CYCLE = 8, SLIP = 0.42; // the first slip and the time between two (s), and how far one goes (0 in register, 1 fully apart)
+const BREATH = 0.0045; // the sway in between, each plate, in landing heights
+const BANDS = [
+  { ang: [0.42, -0.42], pitch: 26 },
+  { ang: [1.5, 1.64], pitch: 30 },
+  { ang: [0.09, 0.03], pitch: 20 },
+  { ang: [0, 0], pitch: 30, ring: true },
 ];
-
-// W4's glows: a soft purple one at each of the three crossings nearest the middle, where they are at flow time ft,
-// fading where the strands have zipped into one (j: where the join is).
-function crossings(ft, j) {
-  const S = Math.PI / STRANDS.w, x0 = ((((STRANDS.twist * ft) / STRANDS.w) % S) + S) % S;
-  return [-1, 0, 1].map((i) => {
-    const x = x0 + (i - 0.5) * S, o = 1 - zipAt(x, j);
-    return { p: [x, 0, 0], r: 0.13, a: { dark: 0.08 * o, light: 0.055 * o }, ink: 4 };
-  });
-}
-const vmix = (a, b, k) => a.map((x, i) => mix(x, b[i], k));
-function poseMix(a, b, k) {
-  const o = { pos: vmix(a.pos, b.pos ?? a.pos, k), tgt: vmix(a.tgt, b.tgt ?? a.tgt, k) };
-  for (const f of ["hfov", "roll", "focus", "ap", "blur"]) o[f] = mix(a[f] ?? 0, b[f] ?? a[f] ?? 0, k);
-  o.exp = 1;
-  return o;
-}
 
 export function createWindows({ hero, frames, header, reduced }) {
   const main = hero.closest("main") || document.body;
-  const q = (s) => hero.querySelector(s);
-  const copy = { role: q(".hero__role"), lede: q(".hero__lede"), cta: q(".hero__cta"), cue: q(".cue") };
-  const first = hero.nextElementSibling;
+  const q = (s) => [...hero.querySelectorAll(s)];
+  // [elements, how much of the print stays behind them, the falloff around them (px)]
+  const COPY = [
+    [q(".hero__name .nm"), { dark: 0.19, light: 0.17 }, [90, 60]],
+    [q(".hero__role"), { dark: 0.01, light: 0.01 }, [200, 128]],
+    [[...q(".hero__lede > *"), ...q(".hero__cta"), ...q(".hero-bar .site-nav"), ...q(".hero-bar .site-tools")], { dark: 0.045, light: 0.04 }, [200, 128]],
+    [q(".cue"), { dark: 0.01, light: 0.01 }, [120, 70]],
+  ];
   let L = null;
 
-  // An element's layout box in page coordinates (CSS px), without transforms: the intro moves the copy a little
-  // with transforms, and the veils belong to where it comes to rest.
+  // An element's layout box in page coordinates (CSS px), without transforms: the intro and the title bar's dock move
+  // the copy with transforms, and the clearings belong to where it is laid out.
   const page = (el) => {
     let x = 0, y = 0;
     for (let e = el; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
@@ -71,61 +44,66 @@ export function createWindows({ hero, frames, header, reduced }) {
   };
   function measure() {
     const W = document.documentElement.clientWidth;
+    const name = q(".hero__name")[0], lede = q(".hero__lede")[0];
     L = {
       W,
       desk: W >= 960,
       header: header ? header.offsetHeight : 64,
       hero: page(hero),
-      first: first ? page(first).y0 : page(hero).y1,
       windows: frames.map(page),
-      copy: Object.fromEntries(Object.entries(copy).filter(([, el]) => el).map(([k, el]) => [k, page(el)])),
+      name: name ? page(name) : null,
+      lede: lede ? page(lede) : null,
+      copy: COPY.flatMap(([els, keep, fall]) => els.filter((el) => el.offsetWidth).map((el) => ({ ...page(el), keep, fall }))),
     };
   }
 
-  const sy = () => window.scrollY;
-  // 0 in the landing, 1 once the first section is well in view
-  const heroK = (H) => smooth(0, Math.max(1, L.first - 0.32 * H), sy());
+  // The portrait's place and size in the landing: centre in units of the landing's height from its middle, y up.
+  function pose(w, h) {
+    const aspect = w / h;
+    if (L.desk) return { at: [0.26 * aspect + 0.02, -0.02], zoom: 1.06, pitch: 92 };
+    if (aspect > 1.2) return { at: [0.345 * aspect, -0.03], zoom: 0.95, pitch: 80 }; // a phone on its side
+    const top = ((L.name?.y1 ?? 0) - L.hero.y0) / h, gap = ((L.lede?.y0 ?? 0) - (L.name?.y1 ?? 0)) / h;
+    const zoom = clamp(gap * 1.45, 0.42, 0.72);
+    return { at: [0, 0.5 - top - zoom / 2 + 0.008], zoom, pitch: 64 / zoom }; // as many lines to a face, whatever its size
+  }
 
-  // The landing's veils, attached to the page (they scroll with the copy, so they never slide over it), with the
-  // canvas's top at page y top.
-  function heroVeil(top, W) {
-    const c = L.copy;
-    if (L.desk) {
-      const colX = Math.max(c.lede?.x1 ?? 0, c.cta?.x1 ?? 0, c.role?.x1 ?? 0) + 24;
-      return { colX, colS: 0.9, bottomY: (c.cue?.y0 ?? L.hero.y1 - 80) - 20 - top, bottomS: 0.82, topH: L.header + 12 - top, topS: 0.85, f: Math.max(140, 0.12 * W) };
-    }
-    return { topH: Math.max(L.header + 8, (c.role?.y1 ?? 0) + 16) - top, topS: 0.9, bottomY: (c.lede?.y0 ?? 0.6 * L.hero.y1) - 18 - top, bottomS: 0.93, f: 90 };
+  function landing(e) {
+    const { top, sy, it, ft } = e;
+    const w = L.hero.x1 - L.hero.x0, h = L.hero.y1 - L.hero.y0, aspect = w / h;
+    const { at, zoom, pitch } = pose(w, h);
+    const y = L.hero.y0 + LANDING_LAG * sy - top;
+    // the pointer in the picture's own units, from the portrait
+    const px = (e.ptr.x - L.hero.x0) / h - aspect / 2 - at[0], py = 0.5 - (e.ptr.y + sy - top - y) / h - at[1], d = Math.hypot(px, py);
+    const pull = e.ptr.on * smooth(1.2, 0, d) * 0.35;
+    // a slip: 1.7 s apart, and back with a snap
+    const c = (it - FIRST) % CYCLE;
+    const slip = it < FIRST || reduced.matches ? 0 : c < 1.7 ? easeInOutCubic(c / 1.7) * SLIP : SLIP * (1 - easeOutExpo((c - 1.7) / 1.9));
+    const breath = reduced.matches ? 0 : BREATH * smooth(3, FIRST, it) * Math.sin(ft * 1.1);
+    const apart = Math.max(1 - easeOutExpo((it - 0.5) / 2.6), slip);
+    const far = L.desk ? 0.42 : 0.16;
+    const swing = 0.1 * apart * Math.sin(ft * 0.5 + 1), k = (far * pull) / (d + 0.12);
+    const dx = -far * apart + k * px + breath, dy = swing + k * py;
+    const reg = 1 - smooth(0, 0.5, Math.max(apart, pull));
+    return {
+      id: "hero", frame: { x: L.hero.x0, y, w, h }, clip: { x: L.hero.x0, y: L.hero.y0 - top, w, h },
+      face: true, at, zoom, off: [dx, dy, -dx, -dy], ang: [0.16, mix(-0.16, 0.16, reg)], drift: [0.8, 0.3], pitch, gate: it / 1.6, time: ft,
+      veil: L.desk ? [0.18, 0.18, 0.55] : null, edge: L.desk ? [0.14, 0] : [0.06, 0.02],
+      text: L.copy.map((b) => ({ x: b.x0, y: b.y0 - top, w: b.x1 - b.x0, h: b.y1 - b.y0, keep: b.keep[e.theme], fall: b.fall })),
+    };
   }
 
   function views(e) {
     if (!L) measure();
-    const { W, H, top, vh, sy: s } = e;
+    const { H, top, vh, sy, ft } = e;
     const out = [];
-    // the braid's param: 1 on narrow layouts, where the copy's veils sit over the braid's lower part (v1.js)
-    const narrow = L.desk ? 0 : 1;
-    if (L.hero.y1 - top > 0) {
-      // the landing's camera frames a viewport-sized box that scrolls with the landing, LANDING_LAG behind it
-      const box = { y: L.hero.y0 + LANDING_LAG * s - top, h: vh };
-      out.push({ id: "hero", rect: { x0: -400, y0: L.hero.y0 - 400 - top, x1: W + 400, y1: L.hero.y1 - top, f: 0.24 * vh }, box, veil: heroVeil(top, W), param: narrow });
-    }
+    if (L.hero.y1 - top > 0) out.push(landing(e));
     L.windows.forEach((r, i) => {
-      const y0 = r.y0 - top, y1 = r.y1 - top, h = y1 - y0;
-      if (h <= 0 || y1 < 0 || y0 > H) return;
-      const P = WINDOWS[i % WINDOWS.length];
-      const S = !L.desk && P.portrait ? P.portrait : P;
-      // where the band is on the screen: 0 entering at the bottom, 1 leaving at the top (the middle under reduced
-      // motion)
-      const p = clamp(((r.y0 + r.y1) / 2 - s - vh / 2) / (vh / 2 + h / 2), -1, 1);
-      const k = reduced.matches ? 0.5 : (1 - p) / 2;
-      const pose = poseMix(S.a, S.b, k);
-      const hf = pose.hfov * (L.desk || P.portrait ? 1 : 0.74);
-      pose.fov = (2 * Math.atan(Math.tan((hf * Math.PI) / 360) / (W / H)) * 180) / Math.PI;
-      // the lens shift keeps the subject centred in the band, wherever the band is on the canvas
-      pose.shift = [0, 1 - (y0 + y1) / H];
-      // the strands' param is where their join is (it follows the band), the braid's the layout
-      const param = P.form === 1 ? zipJoin(k, narrow) : narrow;
-      const glows = typeof P.glows === "function" ? P.glows(e.ft, param) : P.glows;
-      out.push({ id: `w${i + 1}`, rect: { x0: -400, y0, x1: W + 400, y1, f: 0.34 * h }, pose, form: P.form || 0, param, glows, trail: P.trail });
+      const y = r.y0 - top, h = r.y1 - r.y0;
+      if (h <= 0 || y + h < 0 || y > H) return;
+      // where the band is on the screen: 0 entering at the bottom, 1 leaving at the top (the middle with motion off)
+      const k = reduced.matches ? 0.6 : clamp((vh - (r.y0 - sy)) / (vh + h));
+      const a = (1 - k) * 0.5 * (1 - (i / 3) * 0.7), box = { x: r.x0, y, w: r.x1 - r.x0, h };
+      out.push({ id: `w${i + 1}`, frame: box, clip: box, ...BANDS[i % BANDS.length], off: [-0.6 * a, 0.05 * a, 0.6 * a, -0.05 * a], edge: [0.2, 0.2], time: ft });
     });
     return out;
   }
@@ -133,19 +111,18 @@ export function createWindows({ hero, frames, header, reduced }) {
   // a frame on screen or within margin px of it (the canvas's overscan: drawn before it scrolls into view)
   const visible = (margin = 0) => {
     if (!L) measure();
-    const s = sy(), H = window.innerHeight;
+    const s = window.scrollY, H = window.innerHeight;
     return L.hero.y1 - s > -margin || L.windows.some((r) => r.y1 - s > -margin && r.y0 - s < H + margin);
   };
-  const vignette = (theme, H) => mix(theme === "light" ? 0.3 : 0.55, 0, heroK(H));
 
   measure();
   const ro = new ResizeObserver(measure);
   ro.observe(main);
   window.addEventListener("resize", measure);
+  document.fonts?.ready.then(measure);
   return {
     views,
     visible,
-    vignette,
     layout: () => L,
     update: measure,
     destroy() {

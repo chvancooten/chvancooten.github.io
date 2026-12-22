@@ -1,6 +1,6 @@
 // The home page: mounts the scene behind the page once it has painted, and ties it to the page.
 // - The scene is one canvas behind the page ([data-scene]), scrolling with it (index.js); it shows in the landing
-//   and in the windows between the chapters (windows.js), and nowhere else. Its runtime (stage.js: the renderer, the world, the
+//   and in the windows between the chapters (windows.js), and nowhere else. Its runtime (stage.js: the press, the clocks, the
 //   windows) is a chunk of its own, fetched as soon as this script runs (the URL is the scene element's data-src;
 //   its integrity is in the page's import map) and started after the first contentful paint.
 // - The intro plays on the first visit per tab session, from the scene's first frame. The session flag is written
@@ -28,9 +28,10 @@ const host = document.querySelector("[data-scene]");
 const hero = document.querySelector(".hero");
 const names = [...(hero?.querySelectorAll(".hero__name .nm > span") || [])];
 const button = hero?.querySelector("[data-motion-toggle]");
-let scene = null, frames = null, still = false, nameMotion = null;
+let scene = null, frames = null, still = false;
 const runtime = host?.dataset.src ? import(host.dataset.src) : Promise.reject(new Error("scene: no runtime"));
 runtime.catch(() => {}); // reported by boot()
+if (host?.dataset.plate) new Image().src = host.dataset.plate; // the portrait's plate, alongside the runtime
 // A scene that has not come up 2.5 s after load gets the stills (html.scene-late; CSS fetches them only then).
 setTimeout(() => { if (!root.matches(".scene-live, .no-gl")) root.classList.add("scene-late"); }, 2500);
 // A window's still is fetched (in those states) only once the window is about a screen away (.is-near).
@@ -76,8 +77,7 @@ function onFrame({ it, T }) {
   names.forEach((el, i) => {
     const lag = i * 0.07;
     const k = 1 - smooth(T * 0.36 + lag, T + lag, it);
-    const m = nameMotion(k);
-    el.style.transform = k > 0.0005 ? `translate3d(0,${m.y.toFixed(4)}em,0) scale(${m.s.toFixed(4)})` : "";
+    el.style.transform = k > 0.0005 ? `translate3d(0,${(0.04 * k).toFixed(4)}em,0) scale(${(1 + 0.05 * k).toFixed(4)})` : "";
   });
   // From the first frame on, the script holds the landing; the first-paint states (and their CSS fallback) go.
   root.removeAttribute("data-intro");
@@ -113,9 +113,8 @@ async function boot() {
     return noScene();
   }
   const { mount, createWindows, STILL } = rt;
-  nameMotion = rt.nameMotion;
   // The intro needs both: motion on, and no reduced-motion request from the browser (an opt-in brings the scene to
-  // life, not the fly-through).
+  // life, not the intro).
   const intro = root.hasAttribute("data-intro") && !reduced.matches && motionOn();
   frames = createWindows({ hero, frames: [...document.querySelectorAll(".window")], header: document.querySelector(".site-header"), reduced: calm });
   scene = mount(host, {
@@ -123,10 +122,10 @@ async function boot() {
     reduced: calm, // motion off: one composed still frame, exactly as for reduced motion
     views: frames.views,
     visible: frames.visible,
-    vignette: frames.vignette,
+    plate: host.dataset.plate,
     onFrame,
     onIntroEnd,
-    onReady: () => root.classList.add("scene-live"),
+    onReady: () => { root.classList.add("scene-live"); root.classList.remove("no-gl"); syncButton(); }, // also when a lost context is back
     onFail: noScene,
     onQuality: (level) => { still = level >= STILL; syncButton(); },
   });

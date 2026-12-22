@@ -56,3 +56,16 @@ This is only needed if the baseline itself changes, and that is a reviewed decis
 ```sh
 python3 scripts/gen_baseline.py <extracted-gh-pages-dir> tests/baseline
 ```
+
+# The portrait plate
+
+`make_plate.py` turns the owner's studio photo into `static/scene/plate.webp`, the two small grey pictures that the
+scene and the business card engrave in lines. It only needs to run again when the photo changes. The photo itself is
+not in this repository, and part of the outline (the arms) is traced by hand for this one photo, so a new photo needs a
+new trace (`ARM` in the script).
+
+```sh
+uv run scripts/make_plate.py <photo.png>
+```
+
+Recapture the stills in `static/scene/` afterwards (see the main README).
