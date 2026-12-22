@@ -30,9 +30,9 @@
 {{- $css = $css | resources.Concat "css/main.css" | minify | fingerprint }}
 <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}">
 {{- $opts := dict "format" "esm" "minify" true "target" "es2020" }}
-{{- /* The scene ships to the home page only: the landing's script, and the runtime it imports after first paint,
-       whose integrity the import map carries (it comes before any module script). */}}
-{{- if .IsHome }}
+{{- /* The scene ships to the home page, and the card's print to the pages with the card (home and About). Both live in one
+       runtime, imported when it is needed; the import map carries its integrity (it comes before any module script). */}}
+{{- if or .IsHome (eq .RelPermalink (site.GetPage "/about").RelPermalink) }}
 {{- with partial "func/scene-runtime.html" . }}
 <script type="importmap">{{ dict "integrity" (dict .RelPermalink .Data.Integrity) | jsonify | safeHTML }}</script>
 {{- end }}
