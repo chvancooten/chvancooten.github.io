@@ -85,7 +85,7 @@ float plate(vec2 q,float side,float ang){
   vec3 p=portrait(q);float fig=p.z,way=side*mix(uDrift.x,uDrift.y,fig),h=mix(sea(q,way*1.7),p.y,fig);
   float c=cos(ang),s=sin(ang);vec2 r=vec2(c*q.x+s*q.y,-s*q.x+c*q.y);
   float across=mix(r.y,length((q-uCentre)*vec2(.55,1.)),uRing);
-  float ph=across*uPitch+h*2.3*(.55+.45*fig)+.35*sin(r.x*2.2+uTime*.3+way);
+  float ph=across*uPitch+h*2.3*(.55+.45*fig)+.35*sin(r.x*2.2+uTime*.3+way)-uTime*.4; // the lines run on through the picture
   float own=mix(1.,S(-.62,.52,side*(q.x-uAt.x-.02)/(uZoom*.3)+.25),.62);
   float back=mix(.10,.42,h*h)*mix(1.,.2,uFace*S(uZoom*.85,uZoom*.2,length((q-uAt)*vec2(1.,.8))));
   float t=uLight>.5?mix(back*.8,pow(1.-p.x,1.25)*.98,fig):mix(back,pow(p.x,1.05)*.9,fig);

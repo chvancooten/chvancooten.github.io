@@ -21,7 +21,7 @@ export function printCard(card, { plate, onReady, onFail }) {
   const gl = sheet.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false });
   if (!gl) return null;
   let forced = null;
-  try { forced = sessionStorage.getItem("scene-quality"); } catch { /* no storage */ }
+  try { forced = sessionStorage.getItem("press-quality"); } catch { /* no storage */ }
   if (forced === null && isSoftware(gl)) {
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     return null;

@@ -3,8 +3,8 @@
 // scrolls with it (index.js); everything here is in canvas CSS px, y down (page y - env.top), so the frames stay
 // locked to the page however fast it scrolls.
 //
-// - The landing: the two plates slide in from either side and come into register (the intro); after that they stay
-//   put, and every eleven seconds they slip apart for a moment and snap back. The pointer pulls them apart too: red
+// - The landing: the two plates slide in from either side and come into register (the intro); after that they breathe a
+//   little, and every eight seconds they slip apart and snap back, the first time about a second after the intro. The pointer pulls them apart too: red
 //   follows it, blue goes the other way. The portrait stands beside the copy on wide screens and between the name and
 //   the lede on narrow ones, and the print thins out around every line of copy.
 // - The windows: W1 two crossing line fields, W2 upright ones, W3 level ones, W4 rings. They start out of register as
@@ -14,7 +14,8 @@ import { clamp, mix, smooth, easeOutExpo, easeInOutCubic } from "./math.js";
 // The landing's scene trails the page by this share of the scroll: it rises at 85 % of the page's speed. Whatever the
 // scene does relative to the page is drawn a frame or two behind the browser's scroll, so this stays small.
 const LANDING_LAG = 0.15;
-const CYCLE = 11, SLIP = 0.42; // seconds between two slips, and how far a slip goes (0 in register, 1 fully apart)
+const FIRST = 4.2, CYCLE = 8, SLIP = 0.42; // the first slip and the time between two (s), and how far one goes (0 in register, 1 fully apart)
+const BREATH = 0.0045; // the sway in between, each plate, in landing heights
 const BANDS = [
   { ang: [0.42, -0.42], pitch: 26 },
   { ang: [1.5, 1.64], pitch: 30 },
@@ -74,13 +75,14 @@ export function createWindows({ hero, frames, header, reduced }) {
     // the pointer in the picture's own units, from the portrait
     const px = (e.ptr.x - L.hero.x0) / h - aspect / 2 - at[0], py = 0.5 - (e.ptr.y + sy - top - y) / h - at[1], d = Math.hypot(px, py);
     const pull = e.ptr.on * smooth(1.2, 0, d) * 0.35;
-    // the clock of the slips starts in register where the intro ends
-    const c = ((it - 3) % CYCLE) / CYCLE;
-    const slip = it < 5 || reduced.matches ? 0 : c < 0.62 ? 0 : c < 0.8 ? easeInOutCubic((c - 0.62) / 0.18) * SLIP : SLIP * (1 - easeOutExpo((c - 0.8) / 0.2));
+    // a slip: 1.7 s apart, and back with a snap
+    const c = (it - FIRST) % CYCLE;
+    const slip = it < FIRST || reduced.matches ? 0 : c < 1.7 ? easeInOutCubic(c / 1.7) * SLIP : SLIP * (1 - easeOutExpo((c - 1.7) / 1.9));
+    const breath = reduced.matches ? 0 : BREATH * smooth(3, FIRST, it) * Math.sin(ft * 1.1);
     const apart = Math.max(1 - easeOutExpo((it - 0.5) / 2.6), slip);
     const far = L.desk ? 0.42 : 0.16;
     const swing = 0.1 * apart * Math.sin(ft * 0.5 + 1), k = (far * pull) / (d + 0.12);
-    const dx = -far * apart + k * px - 0.0012 * Math.sin(ft * 0.9), dy = swing + k * py;
+    const dx = -far * apart + k * px + breath, dy = swing + k * py;
     const reg = 1 - smooth(0, 0.5, Math.max(apart, pull));
     return {
       id: "hero", frame: { x: L.hero.x0, y, w, h }, clip: { x: L.hero.x0, y: L.hero.y0 - top, w, h },

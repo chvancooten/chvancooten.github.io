@@ -146,8 +146,9 @@ keeps kern, locl, mark, mkmk and ccmp only).
 **The landing and the scene.** The home page opens on a full-viewport landing: a portrait engraved in lines and printed
 from two plates, one red (the red team) and one blue (the blue team). Where only one plate prints, the line is red or
 blue; purple appears only where both print the same spot. The plates slide in from either side and come into register,
-and the face turns purple as they meet. Every eleven seconds they slip apart for a moment and snap back, and the
-pointer pulls them apart: red follows it, blue goes the other way.
+and the face turns purple as they meet. The lines keep running through the picture, the plates breathe a little, and
+every eight seconds they slip apart and snap back. The pointer pulls them apart too: red follows it, blue goes the
+other way.
 
 The picture is one fragment shader in raw WebGL2, with no library (`press.js`). For each pixel it works out how much
 ink each plate leaves: the lines' thickness follows the portrait's tone, and the lines bend a little with it. The ratio
@@ -171,7 +172,7 @@ gets longer. The landing's scene scrolls away with the landing, a little slower 
 for a hint of depth.
 
 The landing's copy stays legible because the print thins out around it: the page measures each line of copy and the
-shader leaves only a trace of ink behind it, at least 4.5:1 for all text. `COPY` in `windows.js` sets how much stays.
+shader leaves only a trace of ink behind it: at least 4.5:1 for text, and 3:1 for the name, which is large. `COPY` in `windows.js` sets how much stays.
 Over the stills, which cannot do that, the copy sits on soft clouds of the page colour instead.
 
 On the first visit of a tab session the scene starts with its intro (3 s, from the scene's first frame): the two plates
@@ -218,7 +219,7 @@ contentful paint, and shaders compile without blocking the main thread.
   (`static/scene/card-{front,back}-{dark,light}.webp`).
 - Software WebGL renderers (SwiftShader, llvmpipe and similar, as in VMs, remote desktops and headless browsers) get
   the fallbacks too, because there every frame stalls the main thread. For screenshots and measurements, storing a
-  quality level before the page loads (`sessionStorage["scene-quality"] = "0"` for full quality) forces the live
+  quality level before the page loads (`sessionStorage["press-quality"] = "0"` for full quality) forces the live
   scene.
 
 The stills are browser captures of the scene's composed still frame (motion off), with the copy, the scrims and the bars

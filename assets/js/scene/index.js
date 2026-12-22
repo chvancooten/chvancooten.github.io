@@ -33,7 +33,7 @@
 //   prefers-reduced-motion by default): no intro, no loop and no pointer: one composed still frame, redrawn as the
 //   page scrolls (a picture moving with the page, not an animation) or the theme changes.
 // - It renders only while a frame is on screen and the tab is visible.
-// - Adaptive quality, judged on frame intervals and kept for the session (sessionStorage "scene-quality"): level 0 is
+// - Adaptive quality, judged on frame intervals and kept for the session (sessionStorage "press-quality"): level 0 is
 //   full (pixel ratio up to 2, at most MAX_PIXELS over the viewport's share of the canvas; the overscan comes on top
 //   at the same density), the next ones draw fewer pixels (SCALE), and STILL is a still frame. A level already stored
 //   for the session is kept, and also lets a software renderer run (for screenshots and measurements).
@@ -42,8 +42,8 @@ import { clamp, mix, easeOutCubic } from "./math.js";
 import { spring } from "../util.js";
 
 export const T = 3; // the intro, seconds
-const REST = T + 2; // where a scene without an intro starts
-const QUALITY_KEY = "scene-quality";
+const REST = T + 0.6; // where a scene without an intro starts, and every still: in register, before the first slip
+const QUALITY_KEY = "press-quality"; // not the old scene's "scene-quality": its levels meant something else
 const MAX_PIXELS = 2560 * 1600;
 const RATIO = [2, 1.5, 1, 1, 1, 1]; // the highest pixel ratio of a level,
 const SCALE = [1, 1, 1, 0.75, 0.6, 0.45]; // and its render scale on top
@@ -174,7 +174,7 @@ export function mount(container, opts = {}) {
   // The settled state: no intro, springs at their targets.
   function settle() {
     if (introRunning()) endIntro("stopped");
-    introT = Math.max(introT, REST);
+    introT = REST;
     if (reduced.matches) ptr.ton = 0;
     skip = null;
     for (const [s, t] of [[ptr.x, ptr.tx], [ptr.y, ptr.ty], [ptr.on, ptr.ton]]) { s.x = t; s.v = 0; }
