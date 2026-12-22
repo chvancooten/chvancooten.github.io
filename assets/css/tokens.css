@@ -133,6 +133,9 @@
      black here, ink on paper in the light theme. --scrim is the background as "r g b", for the soft clouds under the
      landing's text where it stands on a still. */
   --scene-ink: add;
+  /* The name's two plates (js/dock.js), picked so that the lighter of the two per channel is purple where they overlap. */
+  --plate-red: #b0342c;
+  --plate-blue: #4a86dc;
   --scrim: 16 15 15;
 
   /* Syntax roles: Flexoki's own mapping (400 shades on dark), on --bg-2 and on a highlighted line (--syn-hl). adj. =
@@ -199,6 +202,8 @@
   --shadow: 0 36px 70px -40px rgb(16 15 15 / 0.4);
 
   --scene-ink: ink;
+  --plate-red: #942822;
+  --plate-blue: #2450c0;
   --scrim: 255 252 240;
 
   /* Syntax roles: Flexoki's mapping in its 600 shades for light. adj. = darkened to 4.5:1 on --bg-2 and --syn-hl. */

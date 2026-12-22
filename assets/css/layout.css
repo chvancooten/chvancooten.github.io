@@ -11,7 +11,7 @@
 }
 
 /* The title bar: wordmark at the left gutter; nav, search and theme toggle at the right. Pinned on every page; on
-   the home page it arrives as the hero's name docks into the wordmark (home.css, js/dock.js). Its surface is frosted
+   the home page it arrives as the landing leaves, and the hero's name prints its wordmark (home.css, js/dock.js). Its surface is frosted
    glass: the page colour at about three quarters (--header-bg) over a blur of what scrolls under it, so its colour
    and movement come through softly. The bar's secondary text is a step stronger than on the page (--header-text-2),
    so it keeps AA contrast over the scene's red and blue under the glass. The surface and the blur sit on the bar
@@ -53,7 +53,7 @@
   font-weight: 800;
   font-stretch: 90%;
   font-size: 1.125rem;
-  letter-spacing: -0.042em; /* the name's own setting: the docking name cross-fades into this */
+  letter-spacing: -0.042em; /* the name's own setting */
   word-spacing: 0.08em; /* the tight tracking leaves the words only 2 px apart at this size: "Cas van Cooten" */
   line-height: 1;
   white-space: nowrap;

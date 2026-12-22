@@ -18,7 +18,7 @@ body {
   flex-direction: column;
   overflow-x: clip;
   /* No background of its own: html paints the page colour, so the home hero's layers (negative z-index, in the
-     root stacking context so the docking name can rise above the title bar) stay above it. */
+     root stacking context) stay above it. */
   color: var(--text);
   font-family: var(--f-text);
   font-size: var(--fs-body);

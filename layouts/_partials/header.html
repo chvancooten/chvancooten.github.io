@@ -1,4 +1,4 @@
-{{- /* The title bar. The wordmark's two words (.bw) are where the home page's name lines dock (js/dock.js). */ -}}
+{{- /* The title bar. The wordmark's two words (.bw) are printed by the home page's name, a line each (js/dock.js). */ -}}
 {{- $words := split site.Params.author.name " " }}
 {{- $last := index $words (sub (len $words) 1) }}
 {{- $rest := delimit (first (sub (len $words) 1) $words) " " }}

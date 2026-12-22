@@ -6,16 +6,16 @@
 /* ---------- The title bar on the home page: none over the landing ----------
    The title bar takes no space here (the landing runs under it). With JS, the landing carries its own quiet bar
    (.hero-bar: the same nav and tools), which scrolls away with it, and the title bar is hidden (visibility: out of
-   the tab order and the accessibility tree) until the name docks into its wordmark: js/dock.js drives it with CSS
+   the tab order and the accessibility tree) until the name runs in under it and prints its wordmark: js/dock.js drives it with CSS
    scroll timelines where they exist, else inline styles from a rAF loop. Without JS there is no landing bar and the
    title bar is the usual pinned one. */
 .kind-home .site-header { margin-bottom: calc(-1 * var(--header-h)); }
 .js .kind-home .site-header { visibility: hidden; opacity: 0; transform: translateY(-100%); }
 .js .kind-home .site-header .brand { visibility: hidden; opacity: 0; }
-.dock-measure :is(.hero__name .nm, .site-header, .site-header .brand, .site-header .site-nav) { animation: none !important; transform: none !important; }
+.dock-measure .site-header { animation: none !important; transform: none !important; }
 html.js.is-docked .kind-home :is(.site-header, .site-header .brand) { visibility: visible; opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) {
-  /* no morph: the name stays in the page and scrolls under the bar like everything else; the bar fades in */
+  /* no printing: the name scrolls away like everything else, and the bar fades in once it is gone */
   .js .kind-home .site-header { transform: none; transition: opacity 0.25s ease, visibility 0.25s; }
   .js .kind-home .site-header .brand { transition: opacity 0.25s ease, visibility 0.25s; }
 }
@@ -67,8 +67,7 @@ html.js.is-docked .kind-home :is(.site-header, .site-header .brand) { visibility
 }
 
 /* Layers inside the landing: the stage, the scrims, the clouds, then all the text, so no cloud ever covers text.
-   The landing is not a stacking context of its own (they are in the root's, above the page colour), so the docking
-   name (z-index 30) can rise above the title bar (20). */
+   The landing is not a stacking context of its own: they are in the root's, above the page colour. */
 
 /* The scene: one canvas behind the whole page (below the landing's scrims and clouds). It scrolls with the page, so
    its frames (the landing, the windows) never trail the content: js/scene moves it to the scroll position as it draws
@@ -167,16 +166,13 @@ html.js.is-docked .kind-home :is(.site-header, .site-header .brand) { visibility
   line-height: 0.86;
   text-wrap: wrap;
 }
-.hero__name { z-index: 30; }
-/* Each line (.nm) docks into its word of the wordmark (js/dock.js); inside it, the line itself (span) carries the
-   intro's lift and the pointer parallax (js/scene/hero.js). */
-.hero__name .nm { display: inline-block; white-space: nowrap; transform-origin: 50% 50%; will-change: transform, opacity; }
+/* Each line (.nm) holds a span that carries the intro's lift (js/scene/hero.js), and in it the text (.nm__t) and its
+   two plates (js/dock.js). */
+.hero__name .nm { display: inline-block; white-space: nowrap; }
 .hero__name .nm > span { display: inline-block; transform-origin: 0 100%; will-change: transform; }
-@media (prefers-reduced-motion: reduce) { .hero__name { z-index: auto; } }
 /* First paint of a first visit: the name and the landing's UI already sit where the intro starts them (transform
    only, from the final layout, never hidden): the name a little lifted and enlarged, the rest a few pixels off. The
-   scene's first frame takes over (js/scene/hero.js); if the script never runs, they settle by themselves. The start
-   state is on the name's inner lines only: the outer ones belong to the title bar's dock. The lede, the calls to
+   scene's first frame takes over (js/scene/hero.js); if the script never runs, they settle by themselves. The lede, the calls to
    action and the cue move their contents, so their clouds stay put, under all text (a transformed element would
    paint as a layer of its own, its cloud over a neighbour's text). */
 @media (prefers-reduced-motion: no-preference) {
@@ -190,6 +186,21 @@ html.js.is-docked .kind-home :is(.site-header, .site-header .brand) { visibility
   .intro-release :is(.hero__name .nm > span, .hero-bar, .hero__role, .hero__lede > *, .hero__cta > *, .cue > *, .hero__ctrl) { transition: transform 0.45s var(--ease-out); }
 }
 @keyframes intro-settle { to { transform: none; } }
+
+/* The name through the press (js/dock.js): the plates of the big name and of the wordmark, over their text, and the
+   title bar's inked edge. Inside a line the plates mix as the lighter of the two per channel, which makes the overlap
+   purple in both themes. */
+:is(.hero__name .nm > span, .brand .bw) { position: relative; isolation: isolate; }
+.plate { position: absolute; inset: 0; font-style: normal; white-space: nowrap; pointer-events: none; opacity: 0; mix-blend-mode: lighten; will-change: transform, opacity; }
+.plate::before { content: attr(data-t); }
+.plate--red { color: var(--plate-red); }
+.plate--blue { color: var(--plate-blue); }
+:is(.nm__t, .bw__t) { display: inline-block; }
+.kind-home .brand { clip-path: inset(-1rem -100vw -0.85rem); } /* the words rise out of the bar's lower edge */
+.press-edge { position: absolute; inset: auto 0 0; height: 2px; isolation: isolate; opacity: 0; pointer-events: none; }
+.press-edge i { position: absolute; inset: 0; background: var(--plate-red); transform-origin: 0 50%; mix-blend-mode: lighten; }
+.press-edge i + i { background: var(--plate-blue); transform-origin: 100% 50%; }
+@media (prefers-reduced-motion: reduce) { .plate, .press-edge { display: none; } }
 .hero__lede { max-width: 31em; font-size: clamp(1.0625rem, 0.95rem + 0.5vw, 1.3125rem); line-height: 1.55; }
 .hero__lede p + p { margin-top: 0.75em; }
 .hero__lede a { color: inherit; text-decoration-color: var(--line); }
